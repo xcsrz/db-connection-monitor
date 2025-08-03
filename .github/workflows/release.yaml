@@ -1,0 +1,55 @@
+name: Build and attach release files
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        os: [linux, darwin, windows]
+        arch: [amd64, arm64]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.24'
+
+      - name: Create build directory
+        run: mkdir -p build
+
+      - name: Set file extension
+        id: ext
+        run: |
+          if [ "${{ matrix.os }}" = "windows" ]; then
+            echo "ext=.exe" >> $GITHUB_OUTPUT
+          else
+            echo "ext=" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build executable
+        env:
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+        run: go build -ldflags="-s -w" -o build/db-connection-monitor-${{ matrix.os }}-${{ matrix.arch }}${{ steps.ext.outputs.ext }} main.go
+
+      - name: Create zip archive
+        run: |
+          cd build
+          zip db-connection-monitor-${{ matrix.os }}-${{ matrix.arch }}.zip db-connection-monitor-${{ matrix.os }}-${{ matrix.arch }}${{ steps.ext.outputs.ext }}
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: build/db-connection-monitor-${{ matrix.os }}-${{ matrix.arch }}.zip
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
